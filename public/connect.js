@@ -1,1 +1,293 @@
-(()=>{const $=id=>document.getElementById(id);let ws=null,timer=null;const status=s=>$('connectStatus').textContent=s;function send(){if(ws?.readyState===1)ws.send(JSON.stringify({type:'state',expression:$('expressionDisplay').textContent.trim().slice(0,500),result:$('resultDisplay').textContent.trim().slice(0,100)}))}new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(send,100)}).observe($('expressionDisplay'),{childList:true,characterData:true,subtree:true});new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(send,100)}).observe($('resultDisplay'),{childList:true,characterData:true,subtree:true});function leave(){const old=ws;ws=null;if(old)old.close();$('partner').hidden=true;status('Not connected');}function join(code){code=code.trim().toLowerCase();if(!/^[a-f0-9]{32}$/.test(code)){status('Enter a valid room code.');return}leave();$('roomCode').value=code;status('Connecting…');const socket=new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/api/room/'+code);ws=socket;socket.onopen=()=>{if(ws!==socket)return; $('partner').hidden=false;status('Connected — waiting for partner');send()};socket.onmessage=e=>{if(ws!==socket)return;let m;try{m=JSON.parse(e.data)}catch{return}if(m.type==='count'){status(m.count===2?'2 participants connected':'Waiting for partner');if(m.count===2)send();else{$('peerExpr').textContent='Waiting…';$('peerResult').textContent='—'}}if(m.type==='state'){$('peerExpr').textContent=m.data.expression;$('peerResult').textContent=m.data.result}};socket.onclose=()=>{if(ws===socket){ws=null;status('Disconnected. Join again to reconnect.');$('partner').hidden=true}};socket.onerror=()=>{if(ws===socket)status('Connection failed or room full.')}}$('createRoom').onclick=async()=>{try{const r=await fetch('/api/room',{method:'POST'});if(!r.ok)throw Error();join((await r.json()).code)}catch{status('Room service unavailable. Check deployment.')}};$('joinRoom').onclick=()=>join($('roomCode').value);$('leaveRoom').onclick=leave;$('copyRoom').onclick=async()=>{try{await navigator.clipboard.writeText($('roomCode').value);status('Room code copied')}catch{status('Select and copy the code manually')}};})();
+
+(() => {
+  const $ = id => document.getElementById(id);
+
+  let ws = null;
+  let timer = null;
+  let retryTimer = null;
+  let connectionTimer = null;
+  let activeCode = "";
+  let retries = 0;
+  let creating = false;
+  let lastSent = "";
+
+  const MAX_RETRIES = 5;
+
+  const status = message => {
+    $("connectStatus").textContent = message;
+  };
+
+  function clearTimers() {
+    clearTimeout(timer);
+    clearTimeout(retryTimer);
+    clearTimeout(connectionTimer);
+  }
+
+  function send(force = false) {
+    if (ws?.readyState !== WebSocket.OPEN) return;
+
+    const payload = JSON.stringify({
+      type: "state",
+      expression: $("expressionDisplay")
+        .textContent.trim().slice(0, 500),
+      result: $("resultDisplay")
+        .textContent.trim().slice(0, 100)
+    });
+
+    if (!force && payload === lastSent) return;
+
+    ws.send(payload);
+    lastSent = payload;
+  }
+
+  function scheduleSync() {
+    clearTimeout(timer);
+    timer = setTimeout(() => send(), 150);
+  }
+
+  const observer = new MutationObserver(scheduleSync);
+
+  ["expressionDisplay", "resultDisplay"].forEach(id => {
+    observer.observe($(id), {
+      childList: true,
+      characterData: true,
+      subtree: true
+    });
+  });
+
+  function resetPartner() {
+    $("peerExpr").textContent = "Waiting…";
+    $("peerResult").textContent = "—";
+  }
+
+  function leave() {
+    clearTimers();
+
+    activeCode = "";
+    retries = 0;
+    lastSent = "";
+
+    const old = ws;
+    ws = null;
+
+    if (old) old.close();
+
+    resetPartner();
+    $("partner").hidden = true;
+
+    status("Not connected");
+  }
+
+  function connect(code) {
+    clearTimers();
+
+    const old = ws;
+    ws = null;
+
+    if (old) old.close();
+
+    lastSent = "";
+
+    const protocol =
+      location.protocol === "https:" ? "wss:" : "ws:";
+
+    const socket = new WebSocket(
+      protocol + "//" + location.host +
+      "/api/room/" + code
+    );
+
+    ws = socket;
+
+    status("Connecting to NEXUS…");
+
+    connectionTimer = setTimeout(() => {
+      if (
+        ws === socket &&
+        socket.readyState === WebSocket.CONNECTING
+      ) {
+        socket.close();
+      }
+    }, 10000);
+
+    socket.onopen = () => {
+      if (ws !== socket) return;
+
+      clearTimeout(connectionTimer);
+
+      $("partner").hidden = false;
+
+      status("Connected — waiting for partner");
+
+      send(true);
+    };
+
+    socket.onmessage = event => {
+      if (ws !== socket) return;
+
+      let message;
+
+      try {
+        message = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+
+      if (!message) return;
+
+      if (message.type === "ready") {
+        retries = 0;
+      }
+
+      if (message.type === "count") {
+        if (message.count === 2) {
+          status("LIVE — 2 participants connected");
+
+          clearTimeout(timer);
+          timer = setTimeout(() => send(true), 150);
+        } else {
+          status("Waiting for partner…");
+          resetPartner();
+        }
+      }
+
+      if (
+        message.type === "state" &&
+        typeof message.data?.expression === "string" &&
+        typeof message.data?.result === "string"
+      ) {
+        $("peerExpr").textContent =
+          message.data.expression;
+
+        $("peerResult").textContent =
+          message.data.result;
+      }
+    };
+
+    socket.onclose = event => {
+      if (ws !== socket) return;
+
+      clearTimers();
+      ws = null;
+
+      if (event.code === 4000) {
+        activeCode = "";
+        $("partner").hidden = true;
+        resetPartner();
+
+        status("Room expired. Create a new room.");
+        return;
+      }
+
+      if (!activeCode) return;
+
+      if (retries >= MAX_RETRIES) {
+        $("partner").hidden = true;
+        resetPartner();
+
+        status(
+          "Unable to connect. Room may be full, expired or unavailable."
+        );
+
+        activeCode = "";
+        return;
+      }
+
+      retries++;
+
+      const delay = Math.min(
+        1000 * Math.pow(2, retries - 1),
+        15000
+      );
+
+      status(
+        "Reconnecting… (" +
+        retries + "/" + MAX_RETRIES + ")"
+      );
+
+      retryTimer = setTimeout(() => {
+        if (activeCode === code) connect(code);
+      }, delay);
+    };
+
+    socket.onerror = () => {
+      if (ws === socket) {
+        status("Connection interrupted…");
+      }
+    };
+  }
+
+  function join(code) {
+    code = code.trim().toLowerCase();
+
+    if (!/^[a-f0-9]{32}$/.test(code)) {
+      status("Enter a valid room code.");
+      return;
+    }
+
+    leave();
+
+    activeCode = code;
+    $("roomCode").value = code;
+
+    connect(code);
+  }
+
+  $("createRoom").onclick = async () => {
+    if (creating) return;
+
+    creating = true;
+    $("createRoom").disabled = true;
+
+    status("Creating private room…");
+
+    try {
+      const response = await fetch("/api/room", {
+        method: "POST",
+        cache: "no-store"
+      });
+
+      if (!response.ok) throw new Error();
+
+      const data = await response.json();
+
+      join(data.code);
+    } catch {
+      status("Room service unavailable. Try again.");
+    } finally {
+      creating = false;
+      $("createRoom").disabled = false;
+    }
+  };
+
+  $("joinRoom").onclick = () => {
+    join($("roomCode").value);
+  };
+
+  $("leaveRoom").onclick = leave;
+
+  $("copyRoom").onclick = async () => {
+    const code = $("roomCode").value.trim();
+
+    if (!/^[a-f0-9]{32}$/.test(code)) {
+      status("Create or join a room first.");
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(code);
+      status("Room code copied. Share with your partner.");
+    } catch {
+      $("roomCode").select();
+      status("Copy the selected room code manually.");
+    }
+  };
+
+  window.addEventListener("online", () => {
+    if (activeCode && !ws) {
+      retries = 0;
+      connect(activeCode);
+    }
+  });
+
+  window.addEventListener("pagehide", leave);
+})();
