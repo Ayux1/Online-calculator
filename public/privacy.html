@@ -7,7 +7,7 @@
 
     <title>Privacy Policy | Online Calculator</title>
 
-    <meta name="description" content="Learn how Online Calculator protects your privacy, manages cookies, local storage and Google Analytics data.">
+    <meta name="description" content="Learn how Online Calculator protects your privacy, manages cookies, local storage, multiplayer rooms and Google Analytics data.">
 
     <meta name="robots" content="index, follow">
 
@@ -162,7 +162,7 @@
         <strong>Privacy at a glance:</strong>
         Our calculator is free to use without registration.
         Calculator functionality does not require analytics
-        cookies. You can accept or reject optional analytics
+        cookies. Multiplayer is optional and shares displayed calculations with your room partner. You can accept or reject optional analytics
         cookies and change your preference at any time.
     </div>
 
@@ -365,7 +365,9 @@
 
     <p>
         Calculator operations are performed within your
-        browser. Calculation history is stored locally
+        browser. When you join a multiplayer room, the displayed
+        expression and result are also transmitted to our server
+        and shared with the other participant. Calculation history is stored locally
         to provide a convenient user experience.
     </p>
 
@@ -384,6 +386,17 @@
         or sensitive information into online tools.
     </p>
 
+    <h3>6.1 NEXUS Connect — Multiplayer Rooms</h3>
+    <p>Multiplayer is optional and does not require an account or analytics consent. Creating or joining a room establishes a WebSocket connection through Cloudflare Workers and Durable Objects.</p>
+    <ul>
+        <li>Room codes identify rooms and allow anyone who possesses a valid code to attempt to join. Rooms support up to two simultaneous connections.</li>
+        <li>Your current displayed expression and result are sent to the server and shared with the other participant, including when you first connect. Your full local calculation history is not intentionally transmitted by this feature.</li>
+        <li>The server maintains the latest shared calculation state in connection attachments, along with a random connection identifier and message timing information. Room expiry information is stored on the server.</li>
+        <li>Rooms are designed to expire two hours after creation. At expiry, the server closes connections and deletes room storage. Connection state is associated with the connection; infrastructure logs may have separate retention periods.</li>
+        <li>You can leave a room using the Leave Room control. Temporary connection interruptions may trigger automatic reconnection attempts.</li>
+    </ul>
+    <div class="notice"><strong>Multiplayer privacy:</strong> Share room codes only with people you trust. Do not enter passwords, financial account details or other sensitive information. Participants can copy or retain shared calculations. Leaving a room or its expiry cannot erase copies made by another participant. HTTPS/WSS protects data in transit but the service is not end-to-end encrypted.</div>
+
     <h2>7. Third-Party Services</h2>
 
     <p>
@@ -395,7 +408,8 @@
         <li>
             <strong>Cloudflare:</strong>
             Website hosting, delivery, performance
-            and security infrastructure.
+            and security infrastructure, including multiplayer
+            room processing through Workers and Durable Objects.
         </li>
 
         <li>
@@ -440,6 +454,8 @@
         may remain stored until you remove them using
         website controls or browser settings.
     </p>
+
+    <p>Multiplayer rooms are designed to expire after two hours. This does not establish a two-hour retention limit for provider logs or copies retained by other participants.</p>
 
     <h2>9. Data Security</h2>
 
