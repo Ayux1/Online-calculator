@@ -1,14 +1,52 @@
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
-  <!-- Google Analytics -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-STSR2TYPT8"></script>
+  <!-- Consent-based Google Analytics -->
 <script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
+  const GA_ID = 'G-STSR2TYPT8';
+  const CONSENT_KEY = 'analytics_consent';
 
-  gtag('config', 'G-STSR2TYPT8');
+  let analyticsLoaded = false;
+
+  window['ga-disable-' + GA_ID] = true;
+
+  function loadAnalytics() {
+    if (analyticsLoaded) return;
+
+    window['ga-disable-' + GA_ID] = false;
+    analyticsLoaded = true;
+
+    window.dataLayer = window.dataLayer || [];
+
+    window.gtag = function () {
+      window.dataLayer.push(arguments);
+    };
+
+    gtag('js', new Date());
+    gtag('config', GA_ID, {
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false
+    });
+
+    const script = document.createElement('script');
+    script.async = true;
+    script.src =
+      'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
+
+    document.head.appendChild(script);
+  }
+
+  function getAnalyticsConsent() {
+    try {
+      return localStorage.getItem(CONSENT_KEY);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  if (getAnalyticsConsent() === 'accepted') {
+    loadAnalytics();
+  }
 </script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -870,5 +908,193 @@
       render();
     })();
   </script>
+  <!-- Cookie Consent Banner -->
+<style>
+  #cookie-banner {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    right: 20px;
+    max-width: 550px;
+    margin: auto;
+    background: #ffffff;
+    color: #1e293b;
+    padding: 24px;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.18);
+    z-index: 99999;
+    font-family: Arial, sans-serif;
+    text-align: left;
+  }
+
+  #cookie-banner[hidden] {
+    display: none !important;
+  }
+
+  #cookie-banner h3 {
+    margin: 0 0 12px;
+    font-size: 20px;
+    color: #0f172a;
+  }
+
+  #cookie-banner p {
+    font-size: 14px;
+    line-height: 1.6;
+    margin: 0 0 15px;
+  }
+
+  #cookie-banner a {
+    color: #2563eb;
+    text-decoration: underline;
+  }
+
+  .cookie-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 18px;
+  }
+
+  .cookie-actions button {
+    flex: 1;
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background: #f1f5f9;
+    color: #0f172a;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  #cookie-settings {
+    background: transparent;
+    border: none;
+    color: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    text-decoration: underline;
+    padding: 8px;
+  }
+
+  .privacy-links {
+    text-align: center;
+    padding: 15px;
+    font-size: 13px;
+  }
+
+  .privacy-links a {
+    color: inherit;
+  }
+
+  @media (max-width: 480px) {
+    #cookie-banner {
+      bottom: 10px;
+      left: 10px;
+      right: 10px;
+      padding: 18px;
+    }
+  }
+</style>
+
+<div id="cookie-banner"
+     role="region"
+     aria-labelledby="cookie-title"
+     hidden>
+
+  <h3 id="cookie-title">Your privacy matters</h3>
+
+  <p>
+    We use optional analytics cookies to understand
+    website traffic and improve your experience.
+    You can accept or reject these cookies.
+    The calculator works without analytics cookies.
+  </p>
+
+  <a href="/privacy.html">Privacy Policy</a>
+
+  <div class="cookie-actions">
+    <button type="button" id="reject-cookies">
+      Reject all
+    </button>
+
+    <button type="button" id="accept-cookies">
+      Accept all
+    </button>
+  </div>
+
+</div>
+
+<div class="privacy-links">
+  <a href="/privacy.html">Privacy Policy</a>
+  <span aria-hidden="true"> | </span>
+  <button type="button" id="cookie-settings">
+    Cookie Settings
+  </button>
+</div>
+
+<script>
+  (function () {
+    const banner = document.getElementById('cookie-banner');
+
+    function saveConsent(value) {
+      try {
+        localStorage.setItem(CONSENT_KEY, value);
+        return true;
+      } catch (error) {
+        return false;
+      }
+    }
+
+    function deleteAnalyticsCookies() {
+      document.cookie.split(';').forEach(function (cookie) {
+        const name = cookie.split('=')[0].trim();
+
+        if (/^(_ga($|_)|_gid$|_gat($|_))/.test(name)) {
+          const expiry =
+            '=; Max-Age=0; path=/; SameSite=Lax; Secure';
+
+          document.cookie = name + expiry;
+
+          document.cookie =
+            name + expiry + '; domain=' + location.hostname;
+        }
+      });
+    }
+
+    document.getElementById('accept-cookies')
+      .addEventListener('click', function () {
+        saveConsent('accepted');
+        loadAnalytics();
+        banner.hidden = true;
+      });
+
+    document.getElementById('reject-cookies')
+      .addEventListener('click', function () {
+        window['ga-disable-' + GA_ID] = true;
+
+        const saved = saveConsent('rejected');
+
+        deleteAnalyticsCookies();
+        banner.hidden = true;
+
+        if (analyticsLoaded && saved) {
+          location.reload();
+        }
+      });
+
+    document.getElementById('cookie-settings')
+      .addEventListener('click', function () {
+        banner.hidden = false;
+      });
+
+    const consent = getAnalyticsConsent();
+
+    if (consent !== 'accepted' && consent !== 'rejected') {
+      deleteAnalyticsCookies();
+      banner.hidden = false;
+    }
+  })();
+</script>
 </body>
 </html>
