@@ -1047,6 +1047,28 @@
     }
 
     function deleteAnalyticsCookies() {
+  const domains = [
+    '',
+    location.hostname,
+    'calculator-online.workers.dev',
+    '.calculator-online.workers.dev'
+  ];
+
+  document.cookie.split(';').forEach(function (cookie) {
+    const name = cookie.split('=')[0].trim();
+
+    if (/^(_ga($|_)|_gid$|_gat($|_))/.test(name)) {
+      domains.forEach(function (domain) {
+        document.cookie =
+          name +
+          '=; Max-Age=0; ' +
+          'expires=Thu, 01 Jan 1970 00:00:00 GMT; ' +
+          'path=/; Secure; SameSite=Lax' +
+          (domain ? '; domain=' + domain : '');
+      });
+    }
+  });
+} {
       document.cookie.split(';').forEach(function (cookie) {
         const name = cookie.split('=')[0].trim();
 
@@ -1090,10 +1112,13 @@
 
     const consent = getAnalyticsConsent();
 
-    if (consent !== 'accepted' && consent !== 'rejected') {
-      deleteAnalyticsCookies();
-      banner.hidden = false;
-    }
+    if (consent !== 'accepted') {
+  deleteAnalyticsCookies();
+}
+
+if (consent !== 'accepted' && consent !== 'rejected') {
+  banner.hidden = false;
+}
   })();
 </script>
 </body>
