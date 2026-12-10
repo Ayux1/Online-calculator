@@ -21,6 +21,18 @@ export default {
         return reply({ error: "Forbidden" }, 403);
       }
 
+      
+      const ip = req.headers.get("CF-Connecting-IP") || "unknown";
+
+const { success } = await env.CREATE_LIMITER.limit({
+  key: ip
+});
+
+if (!success) {
+  return reply({
+    error: "Too many rooms created. Try again later."
+  }, 429);
+}
       const code = crypto.randomUUID().replaceAll("-", "");
       const room = env.ROOMS.get(env.ROOMS.idFromName(code));
 
@@ -47,7 +59,17 @@ export default {
       ) {
         return new Response("Forbidden", { status: 403 });
       }
+const ip = req.headers.get("CF-Connecting-IP") || "unknown";
 
+const { success } = await env.JOIN_LIMITER.limit({
+  key: ip
+});
+
+if (!success) {
+  return reply({
+    error: "Too many joining attempts. Try again later."
+  }, 429);
+}
       const room = env.ROOMS.get(
         env.ROOMS.idFromName(match[1])
       );
