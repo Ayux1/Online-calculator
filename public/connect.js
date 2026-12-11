@@ -1,0 +1,20 @@
+(() => {
+ const $ = id => document.getElementById(id);
+ let ws=null,timer=null,retryTimer=null,connectionTimer=null,activeCode='',retries=0,creating=false,lastSent='',generation=0;
+ const status = s => $('connectStatus').textContent=s;
+ function showPartner(show){ $('partner').hidden=!show; $('calculatorLayout').classList.toggle('room-active',show); }
+ function resetPartner(){ $('peerExpr').textContent='Waiting…'; $('peerResult').textContent='—'; }
+ function clearTimers(){ clearTimeout(timer);clearTimeout(retryTimer);clearTimeout(connectionTimer); }
+ function send(force=false){ if(ws?.readyState!==WebSocket.OPEN)return; const payload=JSON.stringify({type:'state',expression:$('expressionDisplay').textContent.trim().slice(0,500),result:$('resultDisplay').textContent.trim().slice(0,100)}); if(!force&&payload===lastSent)return;ws.send(payload);lastSent=payload; }
+ const observer=new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>send(),150)});
+ ['expressionDisplay','resultDisplay'].forEach(id=>observer.observe($(id),{childList:true,characterData:true,subtree:true}));
+ function leave(){generation++;clearTimers();activeCode='';retries=0;lastSent='';const old=ws;ws=null;if(old)old.close();resetPartner();showPartner(false);status('Not connected');}
+ function connect(code){clearTimers();const old=ws;ws=null;if(old)old.close();lastSent='';const socket=new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/api/room/'+code);ws=socket;status('Connecting to NEXUS…');connectionTimer=setTimeout(()=>{if(ws===socket&&socket.readyState===WebSocket.CONNECTING)socket.close()},10000);
+ socket.onopen=()=>{if(ws!==socket)return;clearTimeout(connectionTimer);showPartner(true);status('Connected — waiting for partner');send(true)};
+ socket.onmessage=e=>{if(ws!==socket)return;let m;try{m=JSON.parse(e.data)}catch{return}if(!m)return;if(m.type==='ready'){retries=0;showPartner(true)}if(m.type==='count'){showPartner(true);if(m.count===2){retries=0;status('LIVE — 2 participants connected');clearTimeout(timer);timer=setTimeout(()=>send(true),150)}else{status('Waiting for partner…');resetPartner()}}if(m.type==='state'&&typeof m.data?.expression==='string'&&typeof m.data?.result==='string'){showPartner(true);$('peerExpr').textContent=m.data.expression;$('peerResult').textContent=m.data.result}};
+ socket.onclose=e=>{if(ws!==socket)return;clearTimers();ws=null;resetPartner();if(e.code===4000||retries>=5){activeCode='';showPartner(false);status(e.code===4000?'Room expired. Create a new room.':'Unable to connect. Room may be full, expired or unavailable.');return}if(!activeCode)return;retries++;status('Reconnecting… ('+retries+'/5)');retryTimer=setTimeout(()=>{if(activeCode===code)connect(code)},Math.min(1000*2**(retries-1),15000))};socket.onerror=()=>{if(ws===socket)status('Connection interrupted…')};}
+ function join(code){code=String(code??'').trim().toLowerCase();if(!/^[a-f0-9]{32}$/.test(code)){status('Enter a valid room code.');return}leave();activeCode=code;$('roomCode').value=code;showPartner(true);connect(code)}
+ $('createRoom').onclick=async()=>{if(creating)return;creating=true;$('createRoom').disabled=true;const request=++generation;status('Creating private room…');try{const r=await fetch('/api/room',{method:'POST',cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();if(request===generation)join(data.code)}catch{if(request===generation)status('Room service unavailable. Try again.')}finally{creating=false;$('createRoom').disabled=false}};
+ $('joinRoom').onclick=()=>join($('roomCode').value);$('leaveRoom').onclick=leave;$('copyRoom').onclick=async()=>{const code=$('roomCode').value.trim();if(!/^[a-f0-9]{32}$/.test(code)){status('Create or join a room first.');return}try{await navigator.clipboard.writeText(code);status('Room code copied. Share with your partner.')}catch{$('roomCode').select();status('Copy the selected room code manually.')}};
+ window.addEventListener('online',()=>{if(activeCode&&!ws){retries=0;connect(activeCode)}});window.addEventListener('pagehide',leave);
+})();
