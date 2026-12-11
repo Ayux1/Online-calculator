@@ -3,4 +3,9 @@
   <url>
     <loc>https://online-calculator.calculator-online.workers.dev/</loc>
   </url>
+  <url><loc>https://online-calculator.calculator-online.workers.dev/percentage-calculator</loc></url>
+  <url><loc>https://online-calculator.calculator-online.workers.dev/emi-calculator</loc></url>
+  <url><loc>https://online-calculator.calculator-online.workers.dev/bmi-calculator</loc></url>
+  <url><loc>https://online-calculator.calculator-online.workers.dev/age-calculator</loc></url>
+  <url><loc>https://online-calculator.calculator-online.workers.dev/discount-calculator</loc></url>
 </urlset>
